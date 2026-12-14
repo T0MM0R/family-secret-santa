@@ -35,7 +35,7 @@
   h1 { text-align: center; color: var(--gold); margin: 0 0 0.5rem; font-size: 1.55rem; }
   .subtitle { text-align: center; color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; line-height: 1.4; }
   label { display: block; margin: 1rem 0 0.35rem; font-weight: 600; }
-  select, textarea {
+  select {
     width: 100%;
     padding: 0.75rem;
     border-radius: 0.6rem;
@@ -44,21 +44,6 @@
     color: var(--text);
     font-size: 1rem;
   }
-  textarea { min-height: 70px; resize: vertical; }
-  button {
-    width: 100%;
-    margin-top: 0.8rem;
-    padding: 0.85rem;
-    border: none;
-    border-radius: 0.7rem;
-    background: var(--accent);
-    color: white;
-    font-weight: 700;
-    font-size: 1rem;
-    cursor: pointer;
-  }
-  button.secondary { background: #334155; font-size: 0.9rem; }
-  button:hover { filter: brightness(1.1); }
   .result {
     margin-top: 1.25rem;
     padding: 1.1rem;
@@ -68,6 +53,8 @@
     display: none;
   }
   .result.show { display: block; }
+  .result-block + .result-block { margin-top: 1rem; }
+  .result-block h3 { margin: 0 0 0.5rem; color: var(--gold); font-size: 1.05rem; }
   .names { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-top: 0.5rem; }
   .pill {
     background: #334155;
@@ -75,12 +62,7 @@
     border-radius: 999px;
     font-size: 0.88rem;
   }
-  .theme-display {
-    margin-top: 0.4rem;
-    font-size: 0.85rem;
-    color: var(--gold);
-    font-style: italic;
-  }
+  .note { margin: 0.8rem 0 0; font-size: 0.85rem; color: var(--muted); }
   .hash-info {
     margin-top: 1rem;
     font-size: 0.75rem;
@@ -89,13 +71,23 @@
     word-break: break-all;
   }
   .family-info { font-size: 0.8rem; color: var(--muted); margin-bottom: 1rem; line-height: 1.5; }
+  .rules {
+    font-size: 0.82rem;
+    color: var(--muted);
+    line-height: 1.45;
+    margin: 0 0 0.25rem;
+  }
+  .rules p { margin: 0 0 0.4rem; }
+  .rules ul { margin: 0; padding-left: 1.15rem; }
+  .rules li { margin: 0.3rem 0; }
+  .rules strong { color: var(--text); }
   .warning { margin-top: 1rem; font-size: 0.78rem; color: var(--muted); text-align: center; line-height: 1.4; }
 </style>
 </head>
 <body>
 <div class="container">
   <h1>🎅 Deterministic Secret Santa</h1>
-  <p class="subtitle">Assignments are fixed and generated automatically with a secret seed.<br>Select your name to see who your family is buying for (4 names each).</p>
+  <p class="subtitle">Assignments are fixed and generated automatically with a secret seed.<br>Select your name to see your gifts.</p>
 
   <div class="family-info">
     <div><strong>Family 1:</strong> Thomas, Annika, Elijah, Asa, Naomi, Lydia, Anna</div>
@@ -104,35 +96,39 @@
     <div><strong>Family 4:</strong> Nick, Cariann, Ariyah, Willow</div>
   </div>
 
+  <div class="rules">
+    <p><strong>Adults:</strong> Jim, Marilee, Annika, Thomas, Nick, Cariann, Lukas, and Monica. Everyone else is a kid.</p>
+    <ul>
+      <li>Each adult is assigned one adult from a different family.</li>
+      <li>Each family is given a number of kid names equal to how many kids are in that family. A family can be given its own kids.</li>
+      <li>Selecting your name shows only your adult match (if you are an adult) and your family’s kid names. Other families’ adult matches stay hidden.</li>
+    </ul>
+  </div>
+
   <label for="who">Who are you?</label>
   <select id="who">
     <option value="">— Select your name —</option>
   </select>
 
-  <label for="theme">Theme / preferences for the gift you'd like to receive</label>
-  <textarea id="theme" placeholder="What would you like? (optional)"></textarea>
-  <button id="saveThemeBtn">Save my theme</button>
-
   <div id="result" class="result">
-    <h3 style="margin:0 0 0.5rem; color:var(--gold);">Your family is buying for:</h3>
-    <div id="familyNames" class="names"></div>
-    <p style="margin-top:0.8rem; font-size:0.85rem; color:var(--muted);">These 4 names are for your whole family to divide up.</p>
+    <div id="adultBlock" class="result-block" hidden>
+      <h3>You are buying for this adult:</h3>
+      <div id="adultName" class="names"></div>
+    </div>
+    <div id="kidBlock" class="result-block" hidden>
+      <h3>Your family is buying for these kids:</h3>
+      <div id="kidNames" class="names"></div>
+      <p class="note">These kid gifts are for your whole family to divide up.</p>
+    </div>
   </div>
 
   <div class="hash-info">
     Assignment hash (for verification): <span id="assignmentHash">computing...</span>
   </div>
 
-  <div class="controls" style="margin-top:1rem;">
-    <button id="exportThemesBtn" class="secondary">Export themes JSON</button>
-    <button id="importThemesBtn" class="secondary">Import themes JSON</button>
-    <button id="resetThemesBtn" class="secondary">Reset themes</button>
-  </div>
-
   <p class="warning">
     The assignments are deterministic (same every time) based on a fixed seed.<br>
-    Only your family’s 4 names are shown when you select yourself. The full list is never displayed.<br>
-    Themes are the only thing stored locally and can be shared via Export/Import.
+    You only see your own adult match. Kid gifts are shown to your whole family.
   </p>
 </div>
 
@@ -147,9 +143,17 @@ function mulberry32(seed) {
   };
 }
 
+function shuffle(arr, rng) {
+  const a = [...arr];
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(rng() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
 // Fixed seed for determinism
-const SEED = 20261214; // or any fixed number / string hash
-const rng = mulberry32(SEED);
+const SEED = 7391842;
 
 const FAMILIES = {
   1: ["Thomas", "Annika", "Elijah", "Asa", "Naomi", "Lydia", "Anna"],
@@ -157,43 +161,30 @@ const FAMILIES = {
   3: ["Lukas", "Monica", "Sophia"],
   4: ["Nick", "Cariann", "Ariyah", "Willow"]
 };
-const ALL_NAMES = Object.values(FAMILIES).flat().sort(); // sorted for determinism
+const ALL_NAMES = Object.values(FAMILIES).flat().sort();
 const FAMILY_OF = {};
 Object.entries(FAMILIES).forEach(([id, members]) => members.forEach(n => FAMILY_OF[n] = Number(id)));
 
-const STORAGE_KEY = "secretSantaThemes_v1";
-let themes = {};
-
-function loadThemes() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) themes = JSON.parse(raw);
-  } catch(e) {}
-}
-function saveThemes() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(themes));
+// Tom is Thomas. Everyone not listed here is a kid.
+const ADULT_LIST = ["Annika", "Cariann", "Jim", "Lukas", "Marilee", "Monica", "Nick", "Thomas"];
+const ADULTS = new Set(ADULT_LIST);
+const KIDS = ALL_NAMES.filter(n => !ADULTS.has(n));
+const KID_COUNTS = {};
+for (let fid = 1; fid <= 4; fid++) {
+  KID_COUNTS[fid] = FAMILIES[fid].filter(n => !ADULTS.has(n)).length;
 }
 
-// Deterministic family assignment using seeded shuffle + rejection sampling
-function generateFamilyAssignments() {
-  function shuffle(arr, rng) {
-    const a = [...arr];
-    for (let i = a.length - 1; i > 0; i--) {
-      const j = Math.floor(rng() * (i + 1));
-      [a[i], a[j]] = [a[j], a[i]];
-    }
-    return a;
-  }
-
+// Each adult gives to exactly one adult outside their family. Every adult is included once.
+function generateAdultAssignments() {
   function tryGenerate(attempt) {
     const rng = mulberry32(SEED + attempt);
-    const shuffled = shuffle(ALL_NAMES, rng);
+    const recipients = shuffle(ADULT_LIST, rng);
     const assignment = {};
-    for (let i = 0; i < 4; i++) {
-      const fid = i + 1;
-      const group = shuffled.slice(i * 4, (i + 1) * 4);
-      if (group.some(name => FAMILY_OF[name] === fid)) return null;
-      assignment[fid] = group.sort();
+    for (let i = 0; i < ADULT_LIST.length; i++) {
+      const giver = ADULT_LIST[i];
+      const recipient = recipients[i];
+      if (FAMILY_OF[giver] === FAMILY_OF[recipient]) return null;
+      assignment[giver] = recipient;
     }
     return assignment;
   }
@@ -204,24 +195,37 @@ function generateFamilyAssignments() {
     assignment = tryGenerate(attempts);
     attempts++;
   }
-  if (!assignment) throw new Error("Could not generate valid assignment");
+  if (!assignment) throw new Error("Could not generate a valid adult pairing");
   return assignment;
 }
 
-const familyAssignments = generateFamilyAssignments();
+// Each family receives as many kid names as it has kids. Own kids are allowed.
+function generateKidAssignments() {
+  const shuffled = shuffle(KIDS, mulberry32(SEED));
+  const assignment = {};
+  let offset = 0;
+  for (let fid = 1; fid <= 4; fid++) {
+    const count = KID_COUNTS[fid];
+    assignment[fid] = shuffled.slice(offset, offset + count).sort();
+    offset += count;
+  }
+  return assignment;
+}
 
-// Simple hash of the assignment for verification (using a basic string hash)
+const adultAssignments = generateAdultAssignments();
+const kidAssignments = generateKidAssignments();
+
 function simpleHash(str) {
   let hash = 0;
   for (let i = 0; i < str.length; i++) {
     const char = str.charCodeAt(i);
     hash = ((hash << 5) - hash) + char;
-    hash |= 0; // Convert to 32bit integer
+    hash |= 0;
   }
   return Math.abs(hash).toString(16).padStart(8, '0');
 }
 
-const assignmentHash = simpleHash(JSON.stringify(familyAssignments));
+const assignmentHash = simpleHash(JSON.stringify({ adults: adultAssignments, kids: kidAssignments }));
 
 function populateSelect() {
   const sel = document.getElementById("who");
@@ -234,78 +238,52 @@ function populateSelect() {
   });
 }
 
-function showFamilyResult() {
-  const who = document.getElementById("who").value;
-  const result = document.getElementById("result");
-  const namesEl = document.getElementById("familyNames");
-  if (!who) {
-    result.classList.remove("show");
-    return;
-  }
-  const fid = FAMILY_OF[who];
-  const names = familyAssignments[fid] || [];
-  namesEl.innerHTML = "";
+function fillPills(el, names) {
+  el.innerHTML = "";
   names.forEach(name => {
     const pill = document.createElement("div");
     pill.className = "pill";
     pill.textContent = name;
-    if (themes[name]) {
-      const themeDiv = document.createElement("div");
-      themeDiv.className = "theme-display";
-      themeDiv.textContent = themes[name];
-      pill.appendChild(themeDiv);
-    }
-    namesEl.appendChild(pill);
+    el.appendChild(pill);
   });
+}
+
+function showResult() {
+  const who = document.getElementById("who").value;
+  const result = document.getElementById("result");
+  const adultBlock = document.getElementById("adultBlock");
+  const kidBlock = document.getElementById("kidBlock");
+  const adultName = document.getElementById("adultName");
+  const kidNames = document.getElementById("kidNames");
+  if (!who) {
+    result.classList.remove("show");
+    adultBlock.hidden = true;
+    kidBlock.hidden = true;
+    adultName.innerHTML = "";
+    kidNames.innerHTML = "";
+    return;
+  }
+  const fid = FAMILY_OF[who];
+  const kids = kidAssignments[fid] || [];
+  if (ADULTS.has(who)) {
+    fillPills(adultName, [adultAssignments[who]]);
+    adultBlock.hidden = false;
+  } else {
+    adultName.innerHTML = "";
+    adultBlock.hidden = true;
+  }
+  if (kids.length) {
+    fillPills(kidNames, kids);
+    kidBlock.hidden = false;
+  } else {
+    kidNames.innerHTML = "";
+    kidBlock.hidden = true;
+  }
   result.classList.add("show");
 }
 
-function saveTheme() {
-  const who = document.getElementById("who").value;
-  const theme = document.getElementById("theme").value.trim();
-  if (!who) return alert("Select your name first.");
-  themes[who] = theme;
-  saveThemes();
-  alert("Theme saved locally.");
-  showFamilyResult();
-}
+document.getElementById("who").addEventListener("change", showResult);
 
-function exportThemes() {
-  const data = JSON.stringify(themes, null, 2);
-  navigator.clipboard.writeText(data).then(() => alert("Themes JSON copied to clipboard."))
-    .catch(() => prompt("Copy themes JSON:", data));
-}
-
-function importThemes() {
-  const raw = prompt("Paste themes JSON:");
-  if (!raw) return;
-  try {
-    themes = JSON.parse(raw);
-    saveThemes();
-    alert("Themes imported.");
-    showFamilyResult();
-  } catch(e) { alert("Invalid JSON"); }
-}
-
-function resetThemes() {
-  if (!confirm("Clear all saved themes in this browser?")) return;
-  themes = {};
-  saveThemes();
-  document.getElementById("theme").value = "";
-  showFamilyResult();
-}
-
-document.getElementById("who").addEventListener("change", () => {
-  const who = document.getElementById("who").value;
-  document.getElementById("theme").value = themes[who] || "";
-  showFamilyResult();
-});
-document.getElementById("saveThemeBtn").addEventListener("click", saveTheme);
-document.getElementById("exportThemesBtn").addEventListener("click", exportThemes);
-document.getElementById("importThemesBtn").addEventListener("click", importThemes);
-document.getElementById("resetThemesBtn").addEventListener("click", resetThemes);
-
-loadThemes();
 populateSelect();
 document.getElementById("assignmentHash").textContent = assignmentHash;
 </script>
