@@ -35,7 +35,7 @@
   h1 { text-align: center; color: var(--gold); margin: 0 0 0.5rem; font-size: 1.55rem; }
   .subtitle { text-align: center; color: var(--muted); font-size: 0.88rem; margin-bottom: 1.2rem; line-height: 1.4; }
   label { display: block; margin: 1rem 0 0.35rem; font-weight: 600; }
-  select, textarea {
+  select {
     width: 100%;
     padding: 0.75rem;
     border-radius: 0.6rem;
@@ -44,21 +44,6 @@
     color: var(--text);
     font-size: 1rem;
   }
-  textarea { min-height: 70px; resize: vertical; }
-  button {
-    width: 100%;
-    margin-top: 0.8rem;
-    padding: 0.85rem;
-    border: none;
-    border-radius: 0.7rem;
-    background: var(--accent);
-    color: white;
-    font-weight: 700;
-    font-size: 1rem;
-    cursor: pointer;
-  }
-  button.secondary { background: #334155; font-size: 0.9rem; }
-  button:hover { filter: brightness(1.1); }
   .result {
     margin-top: 1.25rem;
     padding: 1.1rem;
@@ -74,12 +59,6 @@
     padding: 0.35rem 0.75rem;
     border-radius: 999px;
     font-size: 0.88rem;
-  }
-  .theme-display {
-    margin-top: 0.4rem;
-    font-size: 0.85rem;
-    color: var(--gold);
-    font-style: italic;
   }
   .hash-info {
     margin-top: 1rem;
@@ -109,10 +88,6 @@
     <option value="">— Select your name —</option>
   </select>
 
-  <label for="theme">Theme / preferences for the gift you'd like to receive</label>
-  <textarea id="theme" placeholder="What would you like? (optional)"></textarea>
-  <button id="saveThemeBtn">Save my theme</button>
-
   <div id="result" class="result">
     <h3 style="margin:0 0 0.5rem; color:var(--gold);">Your family is buying for:</h3>
     <div id="familyNames" class="names"></div>
@@ -123,16 +98,9 @@
     Assignment hash (for verification): <span id="assignmentHash">computing...</span>
   </div>
 
-  <div class="controls" style="margin-top:1rem;">
-    <button id="exportThemesBtn" class="secondary">Export themes JSON</button>
-    <button id="importThemesBtn" class="secondary">Import themes JSON</button>
-    <button id="resetThemesBtn" class="secondary">Reset themes</button>
-  </div>
-
   <p class="warning">
     The assignments are deterministic (same every time) based on a fixed seed.<br>
-    Only your family’s 4 names are shown when you select yourself. The full list is never displayed.<br>
-    Themes are the only thing stored locally and can be shared via Export/Import.
+    Only your family’s 4 names are shown when you select yourself. The full list is never displayed.
   </p>
 </div>
 
@@ -148,7 +116,7 @@ function mulberry32(seed) {
 }
 
 // Fixed seed for determinism
-const SEED = 20261214; // or any fixed number / string hash
+const SEED = 7391842;
 const rng = mulberry32(SEED);
 
 const FAMILIES = {
@@ -160,19 +128,6 @@ const FAMILIES = {
 const ALL_NAMES = Object.values(FAMILIES).flat().sort(); // sorted for determinism
 const FAMILY_OF = {};
 Object.entries(FAMILIES).forEach(([id, members]) => members.forEach(n => FAMILY_OF[n] = Number(id)));
-
-const STORAGE_KEY = "secretSantaThemes_v1";
-let themes = {};
-
-function loadThemes() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) themes = JSON.parse(raw);
-  } catch(e) {}
-}
-function saveThemes() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(themes));
-}
 
 // Deterministic family assignment using seeded shuffle + rejection sampling
 function generateFamilyAssignments() {
@@ -249,63 +204,13 @@ function showFamilyResult() {
     const pill = document.createElement("div");
     pill.className = "pill";
     pill.textContent = name;
-    if (themes[name]) {
-      const themeDiv = document.createElement("div");
-      themeDiv.className = "theme-display";
-      themeDiv.textContent = themes[name];
-      pill.appendChild(themeDiv);
-    }
     namesEl.appendChild(pill);
   });
   result.classList.add("show");
 }
 
-function saveTheme() {
-  const who = document.getElementById("who").value;
-  const theme = document.getElementById("theme").value.trim();
-  if (!who) return alert("Select your name first.");
-  themes[who] = theme;
-  saveThemes();
-  alert("Theme saved locally.");
-  showFamilyResult();
-}
+document.getElementById("who").addEventListener("change", showFamilyResult);
 
-function exportThemes() {
-  const data = JSON.stringify(themes, null, 2);
-  navigator.clipboard.writeText(data).then(() => alert("Themes JSON copied to clipboard."))
-    .catch(() => prompt("Copy themes JSON:", data));
-}
-
-function importThemes() {
-  const raw = prompt("Paste themes JSON:");
-  if (!raw) return;
-  try {
-    themes = JSON.parse(raw);
-    saveThemes();
-    alert("Themes imported.");
-    showFamilyResult();
-  } catch(e) { alert("Invalid JSON"); }
-}
-
-function resetThemes() {
-  if (!confirm("Clear all saved themes in this browser?")) return;
-  themes = {};
-  saveThemes();
-  document.getElementById("theme").value = "";
-  showFamilyResult();
-}
-
-document.getElementById("who").addEventListener("change", () => {
-  const who = document.getElementById("who").value;
-  document.getElementById("theme").value = themes[who] || "";
-  showFamilyResult();
-});
-document.getElementById("saveThemeBtn").addEventListener("click", saveTheme);
-document.getElementById("exportThemesBtn").addEventListener("click", exportThemes);
-document.getElementById("importThemesBtn").addEventListener("click", importThemes);
-document.getElementById("resetThemesBtn").addEventListener("click", resetThemes);
-
-loadThemes();
 populateSelect();
 document.getElementById("assignmentHash").textContent = assignmentHash;
 </script>
